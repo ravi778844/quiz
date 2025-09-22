@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assessment Test</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background: #f4f7fa;
+        padding: 20px;
+      }
+      .container {
+        max-width: 700px;
+        margin: auto;
+        background: #fff;
+        padding: 20px;
+        border-radius: 10px;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+      }
+      h1 {
+        text-align: center;
+        color: #333;
+      }
+      .hidden {
+        display: none;
+      }
+      .question {
+        margin-bottom: 15px;
+      }
+      label {
+        display: block;
+        font-weight: bold;
+        margin-bottom: 5px;
+      }
+      input[type="text"],
+      input[type="email"] {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+        margin-bottom: 10px;
+      }
+      button {
+        background: #007bff;
+        color: white;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        display: block;
+        margin: auto;
+        font-size: 16px;
+      }
+      button:hover {
+        background: #0056b3;
+      }
+      .result {
+        margin-top: 20px;
+        font-size: 18px;
+        font-weight: bold;
+        text-align: center;
+      }
+      .selected {
+        color: green;
+      }
+      .rejected {
+        color: red;
+      }
+      #timer {
+        font-size: 18px;
+        font-weight: bold;
+        color: #d9534f;
+        text-align: center;
+        margin-bottom: 15px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>Assessment Test</h1>
+
+      <!-- Step 1: Email input -->
+      <div id="emailSection">
+        <label>Email:</label>
+        <input type="email" id="candidateEmail" required />
+        <button type="button" id="startBtn">Start Quiz</button>
+      </div>
+
+      <!-- Step 2: Quiz -->
+      <form id="assessmentForm" class="hidden">
+        <div id="timer">Time: 0 min 0 sec</div>
+        <div id="questions"></div>
+        <button type="submit">Submit Answers</button>
+      </form>
+
+      <!-- Step 3: Result -->
+      <div id="result" class="result"></div>
+    </div>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        let candidateEmail;
+        let timerInterval;
+        let minutes = 0;
+        let seconds = 0;
+
+        const startBtn = document.getElementById("startBtn");
+        const emailInput = document.getElementById("candidateEmail");
+        const emailSection = document.getElementById("emailSection");
+        const assessmentForm = document.getElementById("assessmentForm");
+        const questionsDiv = document.getElementById("questions");
+        const timerDiv = document.getElementById("timer");
+        const resultDiv = document.getElementById("result");
+
+        // Load questions from backend
+        async function loadQuestions() {
+          try {
+            const res = await fetch("http://localhost:3000/questions");
+            const questions = await res.json();
+            questionsDiv.innerHTML = "";
+            questions.forEach((q) => {
+              const div = document.createElement("div");
+              div.className = "question";
+              div.innerHTML = `
+              <label>${q.id}. ${q.question}</label>
+              <input type="text" name="q${q.id}" required>
+            `;
+              questionsDiv.appendChild(div);
+            });
+          } catch (err) {
+            alert(
+              "⚠️ Error loading questions. Make sure backend is running at http://localhost:3000"
+            );
+          }
+        }
+
+        // Start quiz
+        startBtn.addEventListener("click", async () => {
+          candidateEmail = emailInput.value.trim();
+          if (!candidateEmail) {
+            alert("Please enter your email before starting the quiz.");
+            return;
+          }
+
+          emailSection.classList.add("hidden");
+          assessmentForm.classList.remove("hidden");
+
+          minutes = 0;
+          seconds = 0;
+          timerDiv.innerText = `Time: 0 min 0 sec`;
+          timerInterval = setInterval(() => {
+            seconds++;
+            if (seconds === 60) {
+              minutes++;
+              seconds = 0;
+            }
+            timerDiv.innerText = `Time: ${minutes} min ${seconds} sec`;
+          }, 1000);
+
+          await loadQuestions();
+        });
+
+        // Submit quiz
+        assessmentForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          clearInterval(timerInterval);
+
+          const formData = new FormData(assessmentForm);
+          const answers = [];
+          for (let i = 1; i <= 10; i++) {
+            answers.push(formData.get(`q${i}`));
+          }
+
+          const timeTaken = minutes + seconds / 60;
+
+          const res = await fetch("http://localhost:3000/submit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ candidateEmail, answers, timeTaken }),
+          });
+          const result = await res.json();
+
+          if (result.status === "selected") {
+            resultDiv.innerText = `🎉 Congratulations! You are SELECTED (Score: ${result.score}/20, Time: ${minutes} min ${seconds} sec)`;
+            resultDiv.className = "result selected";
+          } else {
+            resultDiv.innerText = `❌ Sorry, you are REJECTED (Score: ${result.score}/20, Time: ${minutes} min ${seconds} sec)`;
+            resultDiv.className = "result rejected";
+          }
+
+          assessmentForm.classList.add("hidden"); // hide quiz after submission
+        });
+      });
+    </script>
+  </body>
+</html>
